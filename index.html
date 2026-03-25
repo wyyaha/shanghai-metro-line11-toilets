@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>上海地铁11号线 · 厕所分布地图</title>
+    <style>
+        :root {
+            --line-color: #82312B;
+            --line-light: #f3e5e4;
+            --bg: #f7f8fa;
+            --card-bg: #ffffff;
+            --text-primary: #1a1a2e;
+            --text-secondary: #6b7280;
+            --inside-color: #2563eb;
+            --outside-color: #16a34a;
+            --transfer-color: #f59e0b;
+            --shadow: 0 2px 12px rgba(0,0,0,0.08);
+            --radius: 12px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: var(--bg);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        /* ===== Header ===== */
+        .header {
+            background: linear-gradient(135deg, var(--line-color) 0%, #a0413a 100%);
+            color: #fff;
+            padding: 28px 24px 20px;
+            text-align: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 4px 20px rgba(130,49,43,0.3);
+        }
+        .header h1 {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+        .header .subtitle {
+            font-size: 13px;
+            opacity: 0.85;
+            margin-top: 4px;
+        }
+        .header .line-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255,255,255,0.18);
+            border-radius: 20px;
+            padding: 4px 16px;
+            margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .header .line-badge .dot {
+            width: 10px; height: 10px;
+            background: #fff;
+            border-radius: 50%;
+        }
+
+        /* ===== Controls ===== */
+        .controls {
+            display: flex;
+            gap: 8px;
+            padding: 12px 16px;
+            overflow-x: auto;
+            background: var(--card-bg);
+            border-bottom: 1px solid #e5e7eb;
+            position: sticky;
+            top: 88px;
+            z-index: 99;
+        }
+        .controls::-webkit-scrollbar { display: none; }
+        .filter-btn {
+            flex-shrink: 0;
+            padding: 6px 14px;
+            border: 1.5px solid #d1d5db;
+            border-radius: 20px;
+            background: #fff;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--text-secondary);
+        }
+        .filter-btn:hover { border-color: var(--line-color); color: var(--line-color); }
+        .filter-btn.active {
+            background: var(--line-color);
+            border-color: var(--line-color);
+            color: #fff;
+        }
+        .search-box {
+            flex: 1;
+            min-width: 120px;
+            padding: 6px 14px;
+            border: 1.5px solid #d1d5db;
+            border-radius: 20px;
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .search-box:focus { border-color: var(--line-color); }
+
+        /* ===== Legend ===== */
+        .legend {
+            display: flex;
+            gap: 16px;
+            padding: 10px 16px;
+            background: var(--line-light);
+            font-size: 12px;
+            color: var(--text-secondary);
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .legend-dot {
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .legend-dot.inside { background: var(--inside-color); }
+        .legend-dot.outside { background: var(--outside-color); }
+        .legend-dot.transfer { background: var(--transfer-color); }
+        .legend-dot.none { background: #d1d5db; }
+
+        /* ===== Stats ===== */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            padding: 14px 16px;
+        }
+        .stat-card {
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            padding: 14px;
+            text-align: center;
+            box-shadow: var(--shadow);
+        }
+        .stat-card .num {
+            font-size: 26px;
+            font-weight: 700;
+            color: var(--line-color);
+        }
+        .stat-card .label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        /* ===== Branch indicator ===== */
+        .branch-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            margin: 10px 16px 0;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--line-color);
+        }
+        .branch-label::before, .branch-label::after {
+            content: '';
+            flex: 1;
+            height: 1px;
+            background: var(--line-color);
+            opacity: 0.3;
+        }
+
+        /* ===== Station List ===== */
+        .station-list {
+            padding: 0 16px 80px;
+        }
+        .station-item {
+            display: flex;
+            align-items: stretch;
+            min-height: 68px;
+            cursor: pointer;
+            transition: transform 0.15s;
+        }
+        .station-item:active { transform: scale(0.99); }
+
+        /* line spine */
+        .spine {
+            width: 40px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            flex-shrink: 0;
+        }
+        .spine::before {
+            content: '';
+            position: absolute;
+            top: 0; bottom: 0;
+            width: 4px;
+            background: var(--line-color);
+            border-radius: 2px;
+        }
+        .station-item:first-child .spine::before { top: 50%; border-radius: 2px 2px 0 0; }
+        .station-item:last-child .spine::before { bottom: 50%; border-radius: 0 0 2px 2px; }
+
+        .spine .node {
+            width: 16px; height: 16px;
+            background: #fff;
+            border: 3.5px solid var(--line-color);
+            border-radius: 50%;
+            z-index: 2;
+            margin: auto 0;
+            flex-shrink: 0;
+            transition: all 0.2s;
+        }
+        .station-item.transfer .spine .node {
+            width: 20px; height: 20px;
+            border-color: var(--transfer-color);
+            background: var(--transfer-color);
+            box-shadow: 0 0 0 3px rgba(245,158,11,0.25);
+        }
+        .station-item.terminal .spine .node {
+            width: 20px; height: 20px;
+            background: var(--line-color);
+        }
+
+        /* station card */
+        .station-card {
+            flex: 1;
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            padding: 12px 14px;
+            margin: 4px 0 4px 8px;
+            box-shadow: var(--shadow);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: box-shadow 0.2s;
+        }
+        .station-card:hover {
+            box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+        }
+        .station-info { flex: 1; }
+        .station-name {
+            font-size: 15px;
+            font-weight: 600;
+        }
+        .station-name-en {
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+        .station-meta {
+            display: flex;
+            gap: 6px;
+            margin-top: 4px;
+            flex-wrap: wrap;
+        }
+        .tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-weight: 500;
+        }
+        .tag.inside {
+            background: #dbeafe;
+            color: var(--inside-color);
+        }
+        .tag.outside {
+            background: #dcfce7;
+            color: var(--outside-color);
+        }
+        .tag.transfer-tag {
+            background: #fef3c7;
+            color: #b45309;
+        }
+        .tag.none-tag {
+            background: #f3f4f6;
+            color: #9ca3af;
+        }
+
+        .toilet-icons {
+            display: flex;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .toilet-icon {
+            width: 32px; height: 32px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+        .toilet-icon.inside-icon { background: #dbeafe; }
+        .toilet-icon.outside-icon { background: #dcfce7; }
+        .toilet-icon.no-icon { background: #f3f4f6; }
+
+        /* ===== Detail Modal ===== */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.45);
+            z-index: 200;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s;
+        }
+        .modal-overlay.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .modal {
+            background: var(--card-bg);
+            border-radius: 20px 20px 0 0;
+            width: 100%;
+            max-width: 480px;
+            max-height: 75vh;
+            overflow-y: auto;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
+            padding: 0 20px 30px;
+        }
+        .modal-overlay.show .modal {
+            transform: translateY(0);
+        }
+        .modal-handle {
+            width: 36px; height: 4px;
+            background: #d1d5db;
+            border-radius: 2px;
+            margin: 12px auto 16px;
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .modal-header .line-num {
+            width: 36px; height: 36px;
+            background: var(--line-color);
+            color: #fff;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 16px;
+        }
+        .modal-header .name {
+            font-size: 20px;
+            font-weight: 700;
+        }
+        .modal-header .name-en {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        .modal-section {
+            margin-bottom: 16px;
+        }
+        .modal-section h3 {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .toilet-detail-card {
+            background: var(--bg);
+            border-radius: var(--radius);
+            padding: 14px;
+            margin-bottom: 8px;
+        }
+        .toilet-detail-card .title {
+            font-weight: 600;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .toilet-detail-card .desc {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+            line-height: 1.5;
+        }
+        .toilet-detail-card .status-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .toilet-detail-card .status-dot.inside { background: var(--inside-color); }
+        .toilet-detail-card .status-dot.outside { background: var(--outside-color); }
+        .transfer-info {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .transfer-badge {
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            background: #fef3c7;
+            color: #92400e;
+        }
+        .no-toilet-msg {
+            text-align: center;
+            padding: 20px;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        /* ===== Disclaimer ===== */
+        .disclaimer {
+            text-align: center;
+            padding: 20px 16px;
+            font-size: 11px;
+            color: #9ca3af;
+            line-height: 1.6;
+        }
+
+        /* ===== Back to top ===== */
+        .back-top {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 40px; height: 40px;
+            background: var(--line-color);
+            color: #fff;
+            border: none;
+            border-radius: 50%;
+            font-size: 18px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(130,49,43,0.35);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            transition: opacity 0.2s;
+        }
+        .back-top.show { display: flex; }
+
+        /* ===== Responsive ===== */
+        @media (min-width: 600px) {
+            .station-list { max-width: 520px; margin: 0 auto; }
+            .stats { max-width: 520px; margin: 0 auto; }
+            .controls { justify-content: center; }
+        }
+
+        /* hidden helper */
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+    <div class="line-badge"><span class="dot"></span> 11号线</div>
+    <h1>🚻 厕所分布地图</h1>
+    <div class="subtitle">嘉定北 / 花桥 ↔ 迪士尼 · 共38站</div>
+</div>
+
+<!-- Controls -->
+<div class="controls">
+    <input type="text" class="search-box" id="searchInput" placeholder="🔍 搜索站名...">
+    <button class="filter-btn active" data-filter="all">全部</button>
+    <button class="filter-btn" data-filter="inside">站内</button>
+    <button class="filter-btn" data-filter="outside">站外</button>
+    <button class="filter-btn" data-filter="both">站内+站外</button>
+</div>
+
+<!-- Legend -->
+<div class="legend">
+    <div class="legend-item"><span class="legend-dot inside"></span> 站内厕所</div>
+    <div class="legend-item"><span class="legend-dot outside"></span> 站外厕所</div>
+    <div class="legend-item"><span class="legend-dot transfer"></span> 换乘站</div>
+    <div class="legend-item"><span class="legend-dot none"></span> 暂无信息</div>
+</div>
+
+<!-- Stats -->
+<div class="stats" id="stats"></div>
+
+<!-- Station List -->
+<div id="mainLine"></div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="modalOverlay">
+    <div class="modal" id="modal">
+        <div class="modal-handle"></div>
+        <div id="modalContent"></div>
+    </div>
+</div>
+
+<!-- Back to Top -->
+<button class="back-top" id="backTop" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
+
+<!-- Disclaimer -->
+<div class="disclaimer">
+    ⚠️ 本页面中的厕所分布数据为示意性参考数据，实际情况请以车站现场指示为准。<br>
+    数据更新时间：2026年3月 · 仅供参考
+</div>
+
+<script>
+// ==================== Station Data ====================
+const stations = [
+    // ===== 花桥支线 =====
+    { name: "花桥", en: "Huaqiao", branch: "huaqiao", terminal: true,
+      inside: [{ location: "站厅层付费区外", accessible: true, desc: "位于站厅北侧，靠近2号出口" }],
+      outside: [{ location: "花桥国际商务城", distance: "200m", desc: "出站2号口步行约3分钟" }] },
+    { name: "光明路", en: "Guangming Road", branch: "huaqiao",
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [] },
+    { name: "兆丰路", en: "Zhaofeng Road", branch: "huaqiao",
+      inside: [{ location: "站厅层付费区外", accessible: false, desc: "位于站厅南侧，靠近1号出口" }],
+      outside: [{ location: "兆丰路公共卫生间", distance: "150m", desc: "1号口出站右转步行约2分钟" }] },
+
+    // ===== 主线（嘉定北方向）=====
+    { name: "嘉定北", en: "Jiading North", branch: "main", terminal: true,
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部偏北，靠近安检处" }],
+      outside: [{ location: "嘉定北站公交枢纽公厕", distance: "100m", desc: "出站后公交枢纽内" }] },
+    { name: "嘉定西", en: "Jiading West", branch: "main",
+      inside: [{ location: "站厅层付费区外", accessible: true, desc: "位于站厅层西侧" }],
+      outside: [] },
+    { name: "白银路", en: "Baiyin Road", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: false, desc: "位于站厅中央" }],
+      outside: [{ location: "白银路公共卫生间", distance: "180m", desc: "2号口出站步行约3分钟" }] },
+    { name: "嘉定新城", en: "Jiading Xincheng", branch: "main", transfer: ["11号线花桥方向"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅层中部，花桥方向与嘉定北方向汇合处" }],
+      outside: [{ location: "嘉定新城中心公厕", distance: "250m", desc: "3号口出站步行约4分钟" }] },
+    { name: "马陆", en: "Malu", branch: "main",
+      inside: [{ location: "站厅层付费区外", accessible: true, desc: "位于站厅北侧" }],
+      outside: [] },
+    { name: "南翔", en: "Nanxiang", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [{ location: "南翔老街公厕", distance: "300m", desc: "1号口出站步行约5分钟，南翔老街景区内" }] },
+    { name: "桃浦新村", en: "Taopu Xincun", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: false, desc: "位于站厅东侧" }],
+      outside: [] },
+    { name: "武威路", en: "Wuwei Road", branch: "main",
+      inside: [{ location: "站厅层付费区外", accessible: true, desc: "位于站厅南侧，靠近3号出口" }],
+      outside: [{ location: "武威路公共卫生间", distance: "120m", desc: "3号口出站左转步行约2分钟" }] },
+    { name: "祁连山路", en: "Qilianshan Road", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [] },
+    { name: "李子园", en: "Liziyuan", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: false, desc: "位于站厅西侧" }],
+      outside: [{ location: "李子园社区公厕", distance: "200m", desc: "2号口出站步行约3分钟" }] },
+    { name: "上海西站", en: "Shanghai West Railway Station", branch: "main", transfer: ["15号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部，靠近换乘通道" },
+               { location: "站厅层付费区外", accessible: true, desc: "位于2号出口通道旁" }],
+      outside: [{ location: "上海西站火车站公厕", distance: "50m", desc: "通过换乘通道至火车站内" }] },
+    { name: "真如", en: "Zhenru", branch: "main", transfer: ["14号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [{ location: "真如副中心公厕", distance: "200m", desc: "1号口出站步行约3分钟" }] },
+    { name: "枫桥路", en: "Fengqiao Road", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: false, desc: "位于站厅东侧" }],
+      outside: [] },
+    { name: "曹杨路", en: "Caoyang Road", branch: "main", transfer: ["3号线", "4号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅层中部换乘区域" }],
+      outside: [{ location: "曹杨路社区公厕", distance: "150m", desc: "1号口出站步行约2分钟" }] },
+    { name: "隆德路", en: "Longde Road", branch: "main", transfer: ["13号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [] },
+    { name: "江苏路", en: "Jiangsu Road", branch: "main", transfer: ["2号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部，2号线换乘通道附近" },
+               { location: "站厅层付费区外", accessible: false, desc: "位于4号出口附近" }],
+      outside: [{ location: "愚园路公共卫生间", distance: "200m", desc: "4号口出站步行约3分钟" }] },
+    { name: "交通大学", en: "Jiaotong University", branch: "main", transfer: ["10号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [{ location: "华山路公共卫生间", distance: "250m", desc: "3号口出站步行约4分钟" }] },
+    { name: "徐家汇", en: "Xujiahui", branch: "main", transfer: ["1号线", "9号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅B1层中部" },
+               { location: "站厅层付费区外", accessible: true, desc: "位于1号出口通道旁" }],
+      outside: [{ location: "徐家汇商圈公厕", distance: "100m", desc: "汇金百货内及太平洋百货内均有" },
+                { location: "徐家汇公园公厕", distance: "300m", desc: "11号口出站步行约5分钟" }] },
+    { name: "上海游泳馆", en: "Shanghai Swimming Center", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [{ location: "上海游泳馆公厕", distance: "100m", desc: "1号口出站即到游泳馆，内有公厕" }] },
+    { name: "龙华", en: "Longhua", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: false, desc: "位于站厅东侧" }],
+      outside: [{ location: "龙华寺公厕", distance: "350m", desc: "2号口出站步行约5分钟" }] },
+    { name: "云锦路", en: "Yunjin Road", branch: "main", transfer: ["19号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [] },
+    { name: "龙耀路", en: "Longyao Road", branch: "main",
+      inside: [{ location: "站厅层付费区外", accessible: false, desc: "位于站厅西侧" }],
+      outside: [{ location: "龙耀路公共卫生间", distance: "180m", desc: "1号口出站步行约3分钟" }] },
+    { name: "东方体育中心", en: "Oriental Sports Center", branch: "main", transfer: ["6号线", "8号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部换乘区域" },
+               { location: "站厅层付费区外", accessible: true, desc: "位于5号出口通道旁" }],
+      outside: [{ location: "东方体育中心公厕", distance: "80m", desc: "3号口出站即到体育中心，内有多处公厕" }] },
+    { name: "三林东", en: "Sanlin East", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [] },
+    { name: "三林", en: "Sanlin", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: false, desc: "位于站厅南侧" }],
+      outside: [{ location: "三林老街公厕", distance: "250m", desc: "1号口出站步行约4分钟" }] },
+    { name: "浦三路", en: "Pusan Road", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [] },
+    { name: "御桥", en: "Yuqiao", branch: "main",
+      inside: [{ location: "站厅层付费区外", accessible: true, desc: "位于站厅北侧" }],
+      outside: [{ location: "御桥社区公厕", distance: "200m", desc: "2号口出站步行约3分钟" }] },
+    { name: "罗山路", en: "Luoshan Road", branch: "main", transfer: ["16号线"],
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部，靠近16号线换乘通道" }],
+      outside: [] },
+    { name: "秀沿路", en: "Xiuyan Road", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: false, desc: "位于站厅东侧" }],
+      outside: [{ location: "秀沿路公共卫生间", distance: "160m", desc: "1号口出站右转步行约2分钟" }] },
+    { name: "康新公路", en: "Kangxin Highway", branch: "main",
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部" }],
+      outside: [] },
+    { name: "迪士尼", en: "Disney Resort", branch: "main", terminal: true,
+      inside: [{ location: "站厅层付费区内", accessible: true, desc: "位于站厅中部，宽敞明亮" },
+               { location: "站厅层付费区外", accessible: true, desc: "位于出口大厅旁" }],
+      outside: [{ location: "迪士尼小镇公厕", distance: "150m", desc: "出站步行约2分钟，迪士尼小镇内有多处公厕" },
+                { location: "上海迪士尼乐园公厕", distance: "500m", desc: "乐园入口处及园区内均设有大量公厕" }] },
+];
+
+// ==================== Render Logic ====================
+const listContainer = document.getElementById('mainLine');
+const statsContainer = document.getElementById('stats');
+const modalOverlay = document.getElementById('modalOverlay');
+const modalContent = document.getElementById('modalContent');
+const searchInput = document.getElementById('searchInput');
+const backTop = document.getElementById('backTop');
+
+let currentFilter = 'all';
+
+function getStationClass(s) {
+    let cls = ['station-item'];
+    if (s.terminal) cls.push('terminal');
+    if (s.transfer && s.transfer.length) cls.push('transfer');
+    return cls.join(' ');
+}
+
+function hasInside(s) { return s.inside && s.inside.length > 0; }
+function hasOutside(s) { return s.outside && s.outside.length > 0; }
+
+function renderStats(list) {
+    const total = list.length;
+    const insideCount = list.filter(hasInside).length;
+    const outsideCount = list.filter(hasOutside).length;
+    statsContainer.innerHTML = `
+        <div class="stat-card"><div class="num">${total}</div><div class="label">车站总数</div></div>
+        <div class="stat-card"><div class="num">${insideCount}</div><div class="label">站内有厕所</div></div>
+        <div class="stat-card"><div class="num">${outsideCount}</div><div class="label">站外有厕所</div></div>
+    `;
+}
+
+function renderList(list, searchText) {
+    let filtered = list;
+
+    // filter by type
+    if (currentFilter === 'inside') filtered = filtered.filter(hasInside);
+    else if (currentFilter === 'outside') filtered = filtered.filter(hasOutside);
+    else if (currentFilter === 'both') filtered = filtered.filter(s => hasInside(s) && hasOutside(s));
+
+    // filter by search
+    if (searchText) {
+        const q = searchText.toLowerCase();
+        filtered = filtered.filter(s =>
+            s.name.includes(q) || s.en.toLowerCase().includes(q)
+        );
+    }
+
+    // Split into branches
+    const huaqiao = filtered.filter(s => s.branch === 'huaqiao');
+    const main = filtered.filter(s => s.branch === 'main');
+
+    let html = '';
+
+    if (huaqiao.length) {
+        html += `<div class="branch-label">🚇 花桥支线</div>`;
+        html += `<div class="station-list">`;
+        huaqiao.forEach((s, i) => {
+            html += stationHTML(s, i === 0, i === huaqiao.length - 1);
+        });
+        html += `</div>`;
+    }
+
+    if (main.length) {
+        html += `<div class="branch-label">🚇 主线（嘉定北 → 迪士尼）</div>`;
+        html += `<div class="station-list">`;
+        main.forEach((s, i) => {
+            html += stationHTML(s, i === 0, i === main.length - 1);
+        });
+        html += `</div>`;
+    }
+
+    if (!huaqiao.length && !main.length) {
+        html = `<div class="no-toilet-msg" style="padding:40px">未找到匹配的车站</div>`;
+    }
+
+    listContainer.innerHTML = html;
+
+    // bind click events
+    document.querySelectorAll('.station-item').forEach(el => {
+        el.addEventListener('click', () => {
+            const idx = parseInt(el.dataset.idx);
+            openModal(stations[idx]);
+        });
+    });
+}
+
+function stationHTML(s, isFirst, isLast) {
+    const idx = stations.indexOf(s);
+    const inside = hasInside(s);
+    const outside = hasOutside(s);
+
+    let tags = '';
+    if (inside) tags += `<span class="tag inside">🚻 站内 ${s.inside.length}处</span>`;
+    if (outside) tags += `<span class="tag outside">📍 站外 ${s.outside.length}处</span>`;
+    if (s.transfer) tags += `<span class="tag transfer-tag">🔄 换乘</span>`;
+    if (!inside && !outside) tags += `<span class="tag none-tag">暂无信息</span>`;
+
+    let icons = '';
+    if (inside) icons += `<div class="toilet-icon inside-icon">🚻</div>`;
+    if (outside) icons += `<div class="toilet-icon outside-icon">📍</div>`;
+    if (!inside && !outside) icons += `<div class="toilet-icon no-icon">—</div>`;
+
+    return `
+        <div class="${getStationClass(s)}" data-idx="${idx}"
+             style="${isFirst ? '--first:1;' : ''}${isLast ? '--last:1;' : ''}">
+            <div class="spine"><div class="node"></div></div>
+            <div class="station-card">
+                <div class="station-info">
+                    <div class="station-name">${s.name}</div>
+                    <div class="station-name-en">${s.en}</div>
+                    <div class="station-meta">${tags}</div>
+                </div>
+                <div class="toilet-icons">${icons}</div>
+            </div>
+        </div>
+    `;
+}
+
+// ===== Modal =====
+function openModal(s) {
+    let html = `
+        <div class="modal-header">
+            <div class="line-num">11</div>
+            <div>
+                <div class="name">${s.name}</div>
+                <div class="name-en">${s.en}</div>
+            </div>
+        </div>
+    `;
+
+    // Transfer info
+    if (s.transfer && s.transfer.length) {
+        html += `<div class="modal-section">
+            <h3>🔄 可换乘线路</h3>
+            <div class="transfer-info">${s.transfer.map(t => `<span class="transfer-badge">${t}</span>`).join('')}</div>
+        </div>`;
+    }
+
+    // Inside toilets
+    html += `<div class="modal-section"><h3>🚻 站内厕所</h3>`;
+    if (s.inside && s.inside.length) {
+        s.inside.forEach(t => {
+            html += `<div class="toilet-detail-card">
+                <div class="title"><span class="status-dot inside"></span> ${t.location}</div>
+                <div class="desc">${t.desc}${t.accessible ? '<br>♿ 设有无障碍设施' : ''}</div>
+            </div>`;
+        });
+    } else {
+        html += `<div class="no-toilet-msg">暂无站内厕所信息</div>`;
+    }
+    html += `</div>`;
+
+    // Outside toilets
+    html += `<div class="modal-section"><h3>📍 站外厕所</h3>`;
+    if (s.outside && s.outside.length) {
+        s.outside.forEach(t => {
+            html += `<div class="toilet-detail-card">
+                <div class="title"><span class="status-dot outside"></span> ${t.location}（约${t.distance}）</div>
+                <div class="desc">${t.desc}</div>
+            </div>`;
+        });
+    } else {
+        html += `<div class="no-toilet-msg">暂无站外厕所信息</div>`;
+    }
+    html += `</div>`;
+
+    modalContent.innerHTML = html;
+    modalOverlay.classList.add('show');
+    document.body.style.overflow = 'hidden';
+}
+
+function closeModal() {
+    modalOverlay.classList.remove('show');
+    document.body.style.overflow = '';
+}
+
+modalOverlay.addEventListener('click', e => {
+    if (e.target === modalOverlay) closeModal();
+});
+
+// ===== Filters =====
+document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        renderList(stations, searchInput.value.trim());
+    });
+});
+
+// ===== Search =====
+searchInput.addEventListener('input', () => {
+    renderList(stations, searchInput.value.trim());
+});
+
+// ===== Back to top =====
+window.addEventListener('scroll', () => {
+    backTop.classList.toggle('show', window.scrollY > 400);
+});
+
+// ===== Init =====
+renderStats(stations);
+renderList(stations, '');
+</script>
+</body>
+</html>
